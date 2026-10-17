@@ -506,8 +506,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function setupEpisodeActionButtons() {
         if (allEpisodes.length === 0) return;
 
-        // 1화 찾기 (보통 목록의 가장 마지막 항목 또는 번호 1화)
-        const firstEp = allEpisodes[allEpisodes.length - 1] || allEpisodes[0];
+        // 1화 찾기 (목록 뒤에서부터 번호가 1화인 항목 검색, 없으면 마지막 항목)
+        const firstEp = allEpisodes.slice().reverse().find(ep => ep.num === '1화' || ep.num === '1' || ep.title.includes('1화')) || allEpisodes[allEpisodes.length - 1] || allEpisodes[0];
         btnReadFirst.onclick = () => {
             loadChapter(firstEp.url);
         };

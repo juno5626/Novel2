@@ -318,11 +318,12 @@ async function scrapeNovel(targetUrl) {
 }
 
 // 2. 전체 회차 목록(목차) 파싱 함수
-async function scrapeEpisodeList(targetUrl) {
+async function scrapeEpisodeList(targetUrl, forceRefresh = false) {
     const listMatch = targetUrl.match(/novel\/(\d+)/);
     const listUrl = listMatch ? `https://sbxh9.com/novel/${listMatch[1]}` : targetUrl;
+    const novelId = listMatch ? listMatch[1] : null;
 
-    if (listCache.has(listUrl)) {
+    if (!forceRefresh && listCache.has(listUrl)) {
         console.log(`[List Cache Hit] ${listUrl}`);
         return listCache.get(listUrl);
     }
@@ -343,46 +344,89 @@ async function scrapeEpisodeList(targetUrl) {
         });
 
         await page.goto(listUrl, { waitUntil: 'domcontentloaded', timeout: 35000 });
+        await new Promise(r => setTimeout(r, 1500));
 
-        // '이전 회차 더 보기' 버튼이 있으면 모두 클릭하여 전체 회차 목록 로드
-        let clickCount = 0;
-        while (clickCount < 10) {
-            const hasMore = await page.evaluate(() => {
-                const btns = Array.from(document.querySelectorAll('button'));
-                const moreBtn = btns.find(b => b.innerText.includes('이전 회차 더 보기'));
-                if (moreBtn) {
-                    moreBtn.click();
-                    return true;
-                }
-                return false;
-            });
-
-            if (!hasMore) break;
-            await new Promise(r => setTimeout(r, 600));
-            clickCount++;
-        }
-
-        const data = await page.evaluate((lUrl) => {
+        const data = await page.evaluate(async (lUrl, nId) => {
             const novelTitle = (document.querySelector('h1') || document.querySelector('.title') || {}).innerText || '소설 목록';
             const links = Array.from(document.querySelectorAll('a.novel-ep-link'));
 
-            const episodes = links.map(a => {
+            const seenIds = new Set();
+            const allEpisodes = [];
+
+            // 1. 초기 렌더링된 DOM 회차 목록 수집
+            for (const a of links) {
                 const num = a.querySelector('.ne-num')?.innerText.trim() || '';
                 const title = a.querySelector('.ne-title')?.innerText.trim() || a.innerText.trim();
-                return {
-                    num,
-                    title,
-                    url: a.href
-                };
-            }).filter(ep => ep.url);
+                const href = a.getAttribute('href');
+                if (!href) continue;
+                const fullUrl = new URL(href, window.location.href).href;
+                const epIdMatch = href.match(/\/novel\/\d+\/(\d+)/);
+                const epId = epIdMatch ? epIdMatch[1] : href;
+
+                if (!seenIds.has(epId)) {
+                    seenIds.add(epId);
+                    allEpisodes.push({
+                        id: epId,
+                        num,
+                        title,
+                        url: fullUrl
+                    });
+                }
+            }
+
+            // 2. sbxh9.com 내부 윈도우 API를 통해 1화까지 전체 회차 고속 수집
+            // (DOM 슬라이딩 윈도우 300개 제한 우회 및 대용량 소설 완전 수집)
+            if (nId && allEpisodes.length > 0) {
+                const lastLoaded = allEpisodes[allEpisodes.length - 1];
+                let cursor = null;
+                if (lastLoaded) {
+                    const numVal = parseInt(lastLoaded.num, 10);
+                    cursor = !isNaN(numVal) ? `${numVal}:${lastLoaded.id}` : null;
+                }
+
+                let loopCount = 0;
+                let hasOlder = true;
+
+                while (hasOlder && cursor && loopCount < 80) { // 최대 8,000화 이상 지원
+                    loopCount++;
+                    try {
+                        const res = await fetch(`/api/novel/${nId}/episodes/window?direction=older&cursor=${encodeURIComponent(cursor)}`);
+                        if (!res.ok) break;
+                        const json = await res.json();
+                        if (!json.ok || !json.items || json.items.length === 0) break;
+
+                        for (const item of json.items) {
+                            const epId = String(item.id);
+                            if (!seenIds.has(epId)) {
+                                seenIds.add(epId);
+                                allEpisodes.push({
+                                    id: epId,
+                                    num: item.episodeLabel || `${item.number}화`,
+                                    title: item.title || item.episodeLabel || `${item.number}화`,
+                                    url: `https://sbxh9.com/novel/${nId}/${epId}`
+                                });
+                            }
+                        }
+
+                        hasOlder = Boolean(json.hasOlder);
+                        cursor = json.olderCursor;
+                    } catch (err) {
+                        break;
+                    }
+                }
+            }
 
             return {
                 novelTitle: novelTitle.trim(),
                 listUrl: lUrl,
-                totalCount: episodes.length,
-                episodes
+                totalCount: allEpisodes.length,
+                episodes: allEpisodes.map(ep => ({
+                    num: ep.num,
+                    title: ep.title,
+                    url: ep.url
+                }))
             };
-        }, listUrl);
+        }, listUrl, novelId);
 
         listCache.set(listUrl, data);
         console.log(`[List Scraping Success] ${data.novelTitle} (Total ${data.totalCount} episodes)`);
@@ -526,13 +570,13 @@ app.post('/api/fetch-novel', async (req, res) => {
 
 // API: 전체 회차 목록 요청
 app.post('/api/fetch-episodes', async (req, res) => {
-    const { url } = req.body;
+    const { url, forceRefresh } = req.body;
     if (!url || !url.startsWith('http')) {
         return res.status(400).json({ ok: false, error: '유효한 URL을 입력해주세요.' });
     }
 
     try {
-        const data = await scrapeEpisodeList(url);
+        const data = await scrapeEpisodeList(url, Boolean(forceRefresh));
         res.json({ ok: true, data });
     } catch (err) {
         console.error('[Episode List Error]', err);
