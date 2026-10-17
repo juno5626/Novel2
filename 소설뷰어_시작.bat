@@ -1,6 +1,7 @@
 @echo off
 title Mobile Novel Viewer
 cd /d "%~dp0"
+if not exist "server.js" cd /d "C:\Users\junon\OneDrive\Õ Tt\Hðø˜Dð\reader"
 if not exist "server.js" cd /d "C:\Users\junon\Desktop\reader"
 
 echo ======================================================
