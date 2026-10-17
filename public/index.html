@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>모바일 프리미엄 소설 뷰어 & 내 서재</title>
+    <!-- 고품질 독서 웹폰트 -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@latest/dist/web/static/pretendard.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ridi-batang@latest/ridi-batang.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600&display=swap">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="theme-dark font-ridi">
+
+    <!-- 상단 스크롤 진행률 바 (뷰어 화면에서만 활성화) -->
+    <div id="progress-bar"></div>
+
+    <!-- 로딩 스피너 오버레이 -->
+    <div id="loading-overlay" class="loading-overlay hidden">
+        <div class="spinner"></div>
+        <div id="loading-text" class="loading-text">소설 본문을 불러오는 중...</div>
+    </div>
+
+    <!-- ========================================================
+         VIEW 1: 내 서재 (메인 첫 화면 / Bookshelf)
+         ======================================================== -->
+    <section id="view-bookshelf" class="app-view">
+        <header class="bookshelf-header">
+            <div class="brand">
+                <span class="brand-icon">📚</span>
+                <h1>내 서재</h1>
+            </div>
+            <div class="header-actions">
+                <button id="btn-open-search-modal" class="header-action-btn">🔍 소설 검색</button>
+                <button id="btn-bookshelf-settings" class="header-action-btn icon-only" title="설정">⚙️</button>
+            </div>
+        </header>
+
+        <div class="bookshelf-content">
+            <!-- 최근 읽던 곳 이어보기 배너 (기록이 있을 때만 표시) -->
+            <div id="bookshelf-resume-banner" class="resume-banner hidden">
+                <div class="resume-badge">📍 최근 읽던 곳</div>
+                <div class="resume-info">
+                    <div class="resume-text">
+                        <h3 id="bs-resume-novel-title">소설 제목</h3>
+                        <p id="bs-resume-chapter">회차 정보</p>
+                        <div class="resume-progress-track">
+                            <div id="bs-resume-fill" class="resume-progress-fill"></div>
+                        </div>
+                        <span id="bs-resume-percent" class="resume-percent">진행률 0%</span>
+                    </div>
+                    <button id="btn-bs-resume-play" class="resume-play-btn">▶ 이어보기</button>
+                </div>
+            </div>
+
+            <!-- 빠른 검색 트리거 바 -->
+            <div class="search-trigger-box" id="search-trigger-box">
+                <span class="search-lens">🔍</span>
+                <span class="search-placeholder">작품명 검색 (예: 바바리안, 소드마스터)...</span>
+            </div>
+
+            <!-- 서재 목록 헤더 -->
+            <div class="bookshelf-section-header">
+                <h2>보관함</h2>
+                <span id="bookshelf-count" class="count-badge">0작품</span>
+            </div>
+
+            <!-- 내 소설 카드 그리드 -->
+            <div id="bookshelf-grid" class="bookshelf-grid">
+                <!-- 동적으로 채워짐 -->
+            </div>
+
+            <!-- 서재 비었을 때 화면 -->
+            <div id="bookshelf-empty" class="bookshelf-empty hidden">
+                <div class="empty-icon">📖</div>
+                <h3>서재에 소설이 없습니다</h3>
+                <p>상단의 검색창을 눌러 좋아하는 소설을 추가해보세요!</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- ========================================================
+         VIEW 2: 회차 목록 화면 (Episode Directory)
+         ======================================================== -->
+    <section id="view-episodes" class="app-view hidden">
+        <header class="episodes-header bar">
+            <button id="btn-ep-back-bookshelf" class="nav-back-btn">◀ 내 서재</button>
+            <h2 id="ep-header-title" class="truncate">회차 목록</h2>
+            <button id="btn-episodes-settings" class="icon-btn icon-only">⚙️</button>
+        </header>
+
+        <div class="episodes-content">
+            <!-- 소설 요약 카드 -->
+            <div class="novel-summary-card">
+                <div class="summary-cover-wrap">
+                    <img id="ep-novel-cover" class="summary-cover" src="" alt="표지" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'100\' height=\'140\' fill=\'%23333\'><rect width=\'100%\' height=\'100%\'/><text x=\'50%\' y=\'50%\' fill=\'%23aaa\' dominant-baseline=\'middle\' text-anchor=\'middle\' font-size=\'14\'>📖 소설</text></svg>'">
+                </div>
+                <div class="summary-info">
+                    <h1 id="ep-novel-title">소설 제목</h1>
+                    <div id="ep-novel-meta" class="summary-meta">총 0화</div>
+                    <div class="summary-buttons">
+                        <button id="btn-read-first" class="summary-btn">1화부터</button>
+                        <button id="btn-read-resume" class="summary-btn primary">이어보기</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 검색 & 정렬 툴바 -->
+            <div class="episodes-toolbar">
+                <div class="episodes-search-box">
+                    <span class="search-icon">🔍</span>
+                    <input type="text" id="input-search-episodes" placeholder="화수 또는 회차명 검색 (예: 158, 뉴 노말)..." autocomplete="off">
+                    <button id="btn-clear-ep-search" class="clear-search-btn hidden">✕</button>
+                </div>
+                <button id="btn-sort-episodes" class="sort-btn">↕ 최신순</button>
+            </div>
+
+            <!-- 회차 목록 리스트 -->
+            <div id="episodes-list-container" class="episodes-list-container">
+                <!-- 동적으로 채워짐 -->
+            </div>
+        </div>
+    </section>
+
+    <!-- ========================================================
+         VIEW 3: 본문 리더 뷰어 (Reader View)
+         ======================================================== -->
+    <section id="view-reader" class="app-view hidden">
+        <!-- 상단 고정 툴바 -->
+        <header id="top-bar" class="bar">
+            <div class="top-bar-left">
+                <button id="btn-reader-back" class="icon-btn">◀ 목록</button>
+                <button id="btn-reader-home" class="icon-btn icon-only" title="내 서재">📚</button>
+            </div>
+            <div id="header-title" class="truncate">소설 뷰어</div>
+            <button id="btn-reader-settings" class="icon-btn">⚙️ 설정</button>
+        </header>
+
+        <!-- 소설 본문 스크롤 영역 -->
+        <main id="reader-wrapper">
+            <div id="reader-content" class="reader-content">
+                <h1 id="novel-title" class="novel-title">소설 회차 제목</h1>
+                <div id="novel-body" class="novel-body"></div>
+
+                <!-- 하단 이전화/목록/다음화 내비게이션 바 -->
+                <div id="chapter-nav-bottom" class="chapter-nav">
+                    <button id="btn-prev-ep" class="nav-btn">◀ 이전화</button>
+                    <button id="btn-bottom-list" class="nav-btn">📚 목록</button>
+                    <button id="btn-next-ep" class="nav-btn primary">다음화 ▶</button>
+                </div>
+            </div>
+        </main>
+
+        <!-- 하단 고정 플로팅 바 (중앙 탭 시 토글) -->
+        <footer id="bottom-bar" class="bar">
+            <button id="btn-quick-prev" class="bar-btn">◀ 이전화</button>
+            <button id="btn-quick-list" class="bar-btn">📚 목록</button>
+            <div id="page-progress-text">0%</div>
+            <button id="btn-quick-next" class="bar-btn">다음화 ▶</button>
+        </footer>
+    </section>
+
+    <!-- ========================================================
+         MODAL 1: sbxh9.com 소설 통합 검색 모달
+         ======================================================== -->
+    <div id="search-modal-backdrop" class="backdrop"></div>
+    <div id="search-modal" class="search-modal-sheet">
+        <div class="search-modal-header">
+            <div class="search-modal-input-wrap">
+                <span class="search-modal-icon">🔍</span>
+                <input type="text" id="global-search-input" placeholder="작품명 검색 (예: 바바리안, 소드마스터)..." autocomplete="off">
+                <button id="btn-global-clear" class="clear-btn hidden">✕</button>
+            </div>
+            <button id="btn-close-search-modal" class="modal-cancel-btn">취소</button>
+        </div>
+
+        <div id="search-results-container" class="search-results-container">
+            <div class="search-init-tip">
+                <p>🔍 찾고 싶은 소설 제목을 검색하세요.</p>
+                <div class="quick-rec-chips">
+                    <span>추천:</span>
+                    <button class="chip-btn" data-query="게임 속 바바리안으로 살아남기">바바리안</button>
+                    <button class="chip-btn" data-query="별을 품은 소드마스터">소드마스터</button>
+                    <button class="chip-btn" data-query="화산귀환">화산귀환</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================
+         MODAL 2: 독서 맞춤 설정 모달 (테마, 글꼴, 크기, 여백)
+         ======================================================== -->
+    <div id="settings-backdrop" class="backdrop"></div>
+    <div id="settings-modal" class="bottom-sheet">
+        <div class="sheet-header">
+            <h3>독서 맞춤 설정</h3>
+            <button id="btn-close-settings" class="close-btn">✕</button>
+        </div>
+        <div class="sheet-content">
+            <!-- 테마 선택 -->
+            <div class="setting-group">
+                <label>테마</label>
+                <div class="theme-picker">
+                    <button class="theme-btn active" data-theme="dark" style="background:#121212; color:#fff;">다크</button>
+                    <button class="theme-btn" data-theme="charcoal" style="background:#22252a; color:#eee;">차콜</button>
+                    <button class="theme-btn" data-theme="sepia" style="background:#fbf0d9; color:#5f4b32;">세피아</button>
+                    <button class="theme-btn" data-theme="light" style="background:#ffffff; color:#111;">라이트</button>
+                </div>
+            </div>
+
+            <!-- 글꼴 선택 -->
+            <div class="setting-group">
+                <label>글꼴</label>
+                <div class="font-picker">
+                    <button class="font-btn active" data-font="font-ridi">리디바탕</button>
+                    <button class="font-btn" data-font="font-noto-serif">본명조</button>
+                    <button class="font-btn" data-font="font-pretendard">프리텐다드</button>
+                </div>
+            </div>
+
+            <!-- 글자 크기 -->
+            <div class="setting-group">
+                <div class="label-with-val">
+                    <label>글자 크기</label>
+                    <span id="font-size-val">18px</span>
+                </div>
+                <div class="slider-control">
+                    <button id="btn-size-down" class="step-btn">A-</button>
+                    <input type="range" id="font-size-slider" min="14" max="28" value="18" step="1">
+                    <button id="btn-size-up" class="step-btn">A+</button>
+                </div>
+            </div>
+
+            <!-- 줄 간격 -->
+            <div class="setting-group">
+                <label>줄 간격</label>
+                <div class="option-row">
+                    <button class="line-height-btn" data-lh="1.6">1.6배</button>
+                    <button class="line-height-btn active" data-lh="1.85">1.85배</button>
+                    <button class="line-height-btn" data-lh="2.1">2.1배</button>
+                </div>
+            </div>
+
+            <!-- 좌우 여백 -->
+            <div class="setting-group">
+                <label>좌우 여백</label>
+                <div class="option-row">
+                    <button class="padding-btn" data-pad="16px">좁게</button>
+                    <button class="padding-btn active" data-pad="24px">보통</button>
+                    <button class="padding-btn" data-pad="34px">넓게</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
