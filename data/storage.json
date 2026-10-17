@@ -1,0 +1,27 @@
+{
+  "my_library": [
+    {
+      "id": "20",
+      "title": "게임 속 바바리안으로 살아남기",
+      "coverImg": "https://apitk.peertrk.com/board_uploads/2026/05/31/103751_5ff493341414.webp",
+      "novelUrl": "https://sbxh9.com/novel/20",
+      "totalEpisodes": "934화",
+      "lastReadUrl": "https://sbxh9.com/novel/20/5611094",
+      "lastReadTitle": "뉴 노말 (2)",
+      "lastReadProgress": 45,
+      "updatedAt": 1792248185393
+    },
+    {
+      "id": "54275",
+      "title": "별을 품은 소드마스터",
+      "coverImg": "",
+      "novelUrl": "https://sbxh9.com/novel/54275",
+      "totalEpisodes": "286화",
+      "lastReadUrl": "https://sbxh9.com/novel/54275/4931014",
+      "lastReadTitle": "179화",
+      "lastReadProgress": 10,
+      "updatedAt": 1792248085393
+    }
+  ],
+  "last_read": null
+}

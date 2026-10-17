@@ -151,8 +151,39 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    let serverSyncTimer = null;
+    function syncWithServer(payload) {
+        clearTimeout(serverSyncTimer);
+        serverSyncTimer = setTimeout(() => {
+            fetch('/api/storage/sync', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            }).catch(e => console.warn('Sync failed:', e));
+        }, 500);
+    }
+
+    async function loadServerStorage() {
+        try {
+            const res = await fetch('/api/storage');
+            const json = await res.json();
+            if (json.ok && json.data) {
+                if (json.data.my_library && json.data.my_library.length > 0) {
+                    localStorage.setItem('reader_my_library', JSON.stringify(json.data.my_library));
+                }
+                if (json.data.last_read) {
+                    localStorage.setItem('reader_last_read', JSON.stringify(json.data.last_read));
+                }
+                renderBookshelf();
+            }
+        } catch (e) {
+            console.warn('Server storage sync skipped:', e);
+        }
+    }
+
     function saveLibrary(lib) {
         localStorage.setItem('reader_my_library', JSON.stringify(lib));
+        syncWithServer({ my_library: lib });
     }
 
     function addNovelToLibrary(novel) {
@@ -582,6 +613,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 saveLibrary(lib);
             }
         }
+
+        syncWithServer({ last_read: record });
     }
 
     // 뷰어 중앙 탭 시 상/하단 바 토글
@@ -913,4 +946,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 첫 화면은 무조건 [내 서재]로 진입
     switchView('bookshelf', false);
+
+    // 서버 영구 저장소에서 최신 서재 및 읽던 위치 동기화
+    loadServerStorage();
 });

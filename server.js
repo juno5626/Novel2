@@ -54,6 +54,66 @@ app.use(cors());
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// ========================================================
+// 서버 파일 영구 저장소 (서버 재실행 & 기기 간 동기화 지원)
+// ========================================================
+const DATA_DIR = path.join(__dirname, 'data');
+const STORAGE_FILE = path.join(DATA_DIR, 'storage.json');
+
+function initStorage() {
+    if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (!fs.existsSync(STORAGE_FILE)) {
+        const defaultData = {
+            my_library: [
+                {
+                    id: '20',
+                    title: '게임 속 바바리안으로 살아남기',
+                    coverImg: 'https://apitk.peertrk.com/board_uploads/2026/05/31/103751_5ff493341414.webp',
+                    novelUrl: 'https://sbxh9.com/novel/20',
+                    totalEpisodes: '934화',
+                    lastReadUrl: 'https://sbxh9.com/novel/20/5611094',
+                    lastReadTitle: '뉴 노말 (2)',
+                    lastReadProgress: 45,
+                    updatedAt: Date.now()
+                },
+                {
+                    id: '54275',
+                    title: '별을 품은 소드마스터',
+                    coverImg: '',
+                    novelUrl: 'https://sbxh9.com/novel/54275',
+                    totalEpisodes: '286화',
+                    lastReadUrl: 'https://sbxh9.com/novel/54275/4931014',
+                    lastReadTitle: '179화',
+                    lastReadProgress: 10,
+                    updatedAt: Date.now() - 100000
+                }
+            ],
+            last_read: null
+        };
+        fs.writeFileSync(STORAGE_FILE, JSON.stringify(defaultData, null, 2), 'utf8');
+    }
+}
+
+function readStorage() {
+    try {
+        initStorage();
+        return JSON.parse(fs.readFileSync(STORAGE_FILE, 'utf8'));
+    } catch (e) {
+        return { my_library: [], last_read: null };
+    }
+}
+
+function writeStorage(data) {
+    try {
+        initStorage();
+        fs.writeFileSync(STORAGE_FILE, JSON.stringify(data, null, 2), 'utf8');
+    } catch (e) {
+        console.error('Storage write error:', e);
+    }
+}
+
 // 캐시 저장소
 const chapterCache = new Map();
 const listCache = new Map();
@@ -423,6 +483,21 @@ app.post('/api/fetch-episodes', async (req, res) => {
             error: `회차 목록을 가져오는 데 실패했습니다: ${err.message}` 
         });
     }
+});
+
+// API: 서버 영구 저장소 조회
+app.get('/api/storage', (req, res) => {
+    res.json({ ok: true, data: readStorage() });
+});
+
+// API: 서버 영구 저장소 동기화 저장
+app.post('/api/storage/sync', (req, res) => {
+    const { my_library, last_read } = req.body;
+    const current = readStorage();
+    if (my_library !== undefined) current.my_library = my_library;
+    if (last_read !== undefined) current.last_read = last_read;
+    writeStorage(current);
+    res.json({ ok: true });
 });
 
 // 로컬 IP 주소 탐색
