@@ -84,10 +84,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnSizeDown = document.getElementById('btn-size-down');
     const btnSizeUp = document.getElementById('btn-size-up');
 
+    // 프로필 모달 요소
+    const btnSwitchProfile = document.getElementById('btn-switch-profile');
+    const currentProfileName = document.getElementById('current-profile-name');
+    const profileModal = document.getElementById('profile-modal');
+    const profileBackdrop = document.getElementById('profile-backdrop');
+    const btnCloseProfileModal = document.getElementById('btn-close-profile-modal');
+    const profileListContainer = document.getElementById('profile-list-container');
+    const inputNewProfileName = document.getElementById('input-new-profile-name');
+    const btnCreateProfile = document.getElementById('btn-create-profile');
+
     // --------------------------------------------------------
     // 2. 전역 상태 변수
     // --------------------------------------------------------
     let currentView = 'bookshelf'; // 'bookshelf' | 'episodes' | 'reader'
+    let activeProfile = localStorage.getItem('reader_active_profile') || '준온';
+    if (currentProfileName) currentProfileName.innerText = activeProfile;
     
     // 현재 선택된 소설 정보
     let selectedNovel = {
@@ -158,26 +170,117 @@ document.addEventListener('DOMContentLoaded', () => {
             fetch('/api/storage/sync', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
+                body: JSON.stringify({ profile: activeProfile, ...payload })
             }).catch(e => console.warn('Sync failed:', e));
         }, 500);
     }
 
-    async function loadServerStorage() {
+    async function loadServerStorage(profileToLoad = activeProfile) {
         try {
-            const res = await fetch('/api/storage');
+            const res = await fetch(`/api/storage?profile=${encodeURIComponent(profileToLoad)}`);
             const json = await res.json();
             if (json.ok && json.data) {
-                if (json.data.my_library && json.data.my_library.length > 0) {
-                    localStorage.setItem('reader_my_library', JSON.stringify(json.data.my_library));
-                }
+                const lib = json.data.my_library || [];
+                localStorage.setItem('reader_my_library', JSON.stringify(lib));
+
                 if (json.data.last_read) {
                     localStorage.setItem('reader_last_read', JSON.stringify(json.data.last_read));
+                } else {
+                    localStorage.removeItem('reader_last_read');
                 }
                 renderBookshelf();
             }
         } catch (e) {
             console.warn('Server storage sync skipped:', e);
+        }
+    }
+
+    // 프로필 전환 및 관리 로직
+    async function selectProfile(name) {
+        if (!name) return;
+        activeProfile = name;
+        localStorage.setItem('reader_active_profile', name);
+        if (currentProfileName) currentProfileName.innerText = name;
+        closeProfileModal();
+        await loadServerStorage(name);
+    }
+
+    function openProfileModal() {
+        profileModal.classList.add('open');
+        profileBackdrop.classList.add('active');
+        renderProfileList();
+    }
+
+    function closeProfileModal() {
+        profileModal.classList.remove('open');
+        profileBackdrop.classList.remove('active');
+    }
+
+    async function renderProfileList() {
+        profileListContainer.innerHTML = '<div class="episodes-loading">프로필 목록 불러오는 중...</div>';
+        try {
+            const res = await fetch('/api/profiles');
+            const json = await res.json();
+            const profiles = json.profiles || ['준온'];
+
+            profileListContainer.innerHTML = profiles.map(pName => {
+                const isActive = (pName === activeProfile);
+                const initial = pName.slice(0, 1).toUpperCase();
+                return `
+                    <div class="profile-card ${isActive ? 'active' : ''}" data-profile="${pName}">
+                        <div class="profile-avatar">${initial}</div>
+                        <div class="profile-name">${pName}</div>
+                        ${isActive ? '<span class="profile-active-tag">선택됨</span>' : ''}
+                        ${profiles.length > 1 ? `<button class="profile-delete-btn" data-delete-profile="${pName}" title="프로필 삭제">✕</button>` : ''}
+                    </div>
+                `;
+            }).join('');
+
+            // 이벤트 바인딩
+            profileListContainer.querySelectorAll('.profile-card').forEach(card => {
+                card.addEventListener('click', (e) => {
+                    const deleteBtn = e.target.closest('.profile-delete-btn');
+                    if (deleteBtn) {
+                        e.stopPropagation();
+                        deleteProfile(deleteBtn.dataset.deleteProfile);
+                        return;
+                    }
+                    selectProfile(card.dataset.profile);
+                });
+            });
+
+        } catch (e) {
+            profileListContainer.innerHTML = '<div class="episodes-empty">프로필을 불러오지 못했습니다.</div>';
+        }
+    }
+
+    async function createNewProfile() {
+        const name = (inputNewProfileName.value || '').trim();
+        if (!name) {
+            alert('프로필 이름을 입력해주세요.');
+            return;
+        }
+        inputNewProfileName.value = '';
+        await selectProfile(name);
+    }
+
+    async function deleteProfile(name) {
+        if (!confirm(`'${name}' 프로필과 서재를 삭제하시겠습니까?`)) return;
+        try {
+            const res = await fetch('/api/profiles/delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ profile: name })
+            });
+            const json = await res.json();
+            const remaining = json.profiles || ['준온'];
+            if (activeProfile === name) {
+                await selectProfile(remaining[0]);
+            } else {
+                renderProfileList();
+            }
+        } catch (e) {
+            alert('프로필 삭제 실패: ' + e.message);
         }
     }
 
@@ -826,6 +929,17 @@ document.addEventListener('DOMContentLoaded', () => {
     btnReaderSettings.addEventListener('click', openSettings);
     btnCloseSettings.addEventListener('click', closeSettings);
     settingsBackdrop.addEventListener('click', closeSettings);
+
+    // 프로필 모달 이벤트 리스너
+    if (btnSwitchProfile) btnSwitchProfile.addEventListener('click', openProfileModal);
+    if (btnCloseProfileModal) btnCloseProfileModal.addEventListener('click', closeProfileModal);
+    if (profileBackdrop) profileBackdrop.addEventListener('click', closeProfileModal);
+    if (btnCreateProfile) btnCreateProfile.addEventListener('click', createNewProfile);
+    if (inputNewProfileName) {
+        inputNewProfileName.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') createNewProfile();
+        });
+    }
 
     // 테마 설정
     document.querySelectorAll('.theme-btn').forEach(btn => {

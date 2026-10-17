@@ -55,63 +55,121 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ========================================================
-// 서버 파일 영구 저장소 (서버 재실행 & 기기 간 동기화 지원)
+// 서버 파일 영구 저장소 (다중 사용자 프로필 격리 지원)
 // ========================================================
 const DATA_DIR = path.join(__dirname, 'data');
 const STORAGE_FILE = path.join(DATA_DIR, 'storage.json');
 
-function initStorage() {
+const DEFAULT_SEED_LIBRARY = [
+    {
+        id: '20',
+        title: '게임 속 바바리안으로 살아남기',
+        coverImg: 'https://apitk.peertrk.com/board_uploads/2026/05/31/103751_5ff493341414.webp',
+        novelUrl: 'https://sbxh9.com/novel/20',
+        totalEpisodes: '934화',
+        lastReadUrl: 'https://sbxh9.com/novel/20/5611094',
+        lastReadTitle: '뉴 노말 (2)',
+        lastReadProgress: 45,
+        updatedAt: Date.now()
+    },
+    {
+        id: '54275',
+        title: '별을 품은 소드마스터',
+        coverImg: '',
+        novelUrl: 'https://sbxh9.com/novel/54275',
+        totalEpisodes: '286화',
+        lastReadUrl: 'https://sbxh9.com/novel/54275/4931014',
+        lastReadTitle: '179화',
+        lastReadProgress: 10,
+        updatedAt: Date.now() - 100000
+    }
+];
+
+function readRawStorage() {
     if (!fs.existsSync(DATA_DIR)) {
         fs.mkdirSync(DATA_DIR, { recursive: true });
     }
     if (!fs.existsSync(STORAGE_FILE)) {
-        const defaultData = {
-            my_library: [
-                {
-                    id: '20',
-                    title: '게임 속 바바리안으로 살아남기',
-                    coverImg: 'https://apitk.peertrk.com/board_uploads/2026/05/31/103751_5ff493341414.webp',
-                    novelUrl: 'https://sbxh9.com/novel/20',
-                    totalEpisodes: '934화',
-                    lastReadUrl: 'https://sbxh9.com/novel/20/5611094',
-                    lastReadTitle: '뉴 노말 (2)',
-                    lastReadProgress: 45,
+        const initial = {
+            profiles: {
+                "준온": {
+                    my_library: DEFAULT_SEED_LIBRARY,
+                    last_read: null,
                     updatedAt: Date.now()
-                },
-                {
-                    id: '54275',
-                    title: '별을 품은 소드마스터',
-                    coverImg: '',
-                    novelUrl: 'https://sbxh9.com/novel/54275',
-                    totalEpisodes: '286화',
-                    lastReadUrl: 'https://sbxh9.com/novel/54275/4931014',
-                    lastReadTitle: '179화',
-                    lastReadProgress: 10,
-                    updatedAt: Date.now() - 100000
                 }
-            ],
-            last_read: null
+            }
         };
-        fs.writeFileSync(STORAGE_FILE, JSON.stringify(defaultData, null, 2), 'utf8');
+        fs.writeFileSync(STORAGE_FILE, JSON.stringify(initial, null, 2), 'utf8');
+        return initial;
     }
-}
 
-function readStorage() {
     try {
-        initStorage();
-        return JSON.parse(fs.readFileSync(STORAGE_FILE, 'utf8'));
+        const raw = JSON.parse(fs.readFileSync(STORAGE_FILE, 'utf8'));
+        // 구버전 스키마 자동 마이그레이션
+        if (!raw.profiles) {
+            const migrated = {
+                profiles: {
+                    "준온": {
+                        my_library: raw.my_library || DEFAULT_SEED_LIBRARY,
+                        last_read: raw.last_read || null,
+                        updatedAt: Date.now()
+                    }
+                }
+            };
+            fs.writeFileSync(STORAGE_FILE, JSON.stringify(migrated, null, 2), 'utf8');
+            return migrated;
+        }
+        return raw;
     } catch (e) {
-        return { my_library: [], last_read: null };
+        return { profiles: { "준온": { my_library: DEFAULT_SEED_LIBRARY, last_read: null } } };
     }
 }
 
-function writeStorage(data) {
+function writeRawStorage(data) {
     try {
-        initStorage();
+        if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
         fs.writeFileSync(STORAGE_FILE, JSON.stringify(data, null, 2), 'utf8');
     } catch (e) {
         console.error('Storage write error:', e);
     }
+}
+
+function getProfilesList() {
+    const raw = readRawStorage();
+    return Object.keys(raw.profiles);
+}
+
+function getProfileData(name) {
+    const raw = readRawStorage();
+    if (!raw.profiles[name]) {
+        raw.profiles[name] = {
+            my_library: [],
+            last_read: null,
+            updatedAt: Date.now()
+        };
+        writeRawStorage(raw);
+    }
+    return raw.profiles[name];
+}
+
+function updateProfileData(name, { my_library, last_read }) {
+    const raw = readRawStorage();
+    if (!raw.profiles[name]) {
+        raw.profiles[name] = { my_library: [], last_read: null, updatedAt: Date.now() };
+    }
+    if (my_library !== undefined) raw.profiles[name].my_library = my_library;
+    if (last_read !== undefined) raw.profiles[name].last_read = last_read;
+    raw.profiles[name].updatedAt = Date.now();
+    writeRawStorage(raw);
+}
+
+function deleteProfile(name) {
+    const raw = readRawStorage();
+    delete raw.profiles[name];
+    if (Object.keys(raw.profiles).length === 0) {
+        raw.profiles["준온"] = { my_library: [], last_read: null, updatedAt: Date.now() };
+    }
+    writeRawStorage(raw);
 }
 
 // 캐시 저장소
@@ -485,19 +543,31 @@ app.post('/api/fetch-episodes', async (req, res) => {
     }
 });
 
-// API: 서버 영구 저장소 조회
-app.get('/api/storage', (req, res) => {
-    res.json({ ok: true, data: readStorage() });
+// API: 전체 프로필 목록 조회
+app.get('/api/profiles', (req, res) => {
+    res.json({ ok: true, profiles: getProfilesList() });
 });
 
-// API: 서버 영구 저장소 동기화 저장
+// API: 프로필별 영구 저장소 조회
+app.get('/api/storage', (req, res) => {
+    const profile = req.query.profile || '준온';
+    const data = getProfileData(profile);
+    res.json({ ok: true, profile, data });
+});
+
+// API: 프로필별 서재 & 읽던 위치 동기화 저장
 app.post('/api/storage/sync', (req, res) => {
-    const { my_library, last_read } = req.body;
-    const current = readStorage();
-    if (my_library !== undefined) current.my_library = my_library;
-    if (last_read !== undefined) current.last_read = last_read;
-    writeStorage(current);
+    const { profile, my_library, last_read } = req.body;
+    const profileName = profile || '준온';
+    updateProfileData(profileName, { my_library, last_read });
     res.json({ ok: true });
+});
+
+// API: 프로필 삭제
+app.post('/api/profiles/delete', (req, res) => {
+    const { profile } = req.body;
+    if (profile) deleteProfile(profile);
+    res.json({ ok: true, profiles: getProfilesList() });
 });
 
 // 로컬 IP 주소 탐색

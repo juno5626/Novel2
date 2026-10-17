@@ -31,7 +31,8 @@
                 <h1>내 서재</h1>
             </div>
             <div class="header-actions">
-                <button id="btn-open-search-modal" class="header-action-btn">🔍 소설 검색</button>
+                <button id="btn-switch-profile" class="profile-badge-btn" title="프로필 전환">👤 <span id="current-profile-name">준온</span></button>
+                <button id="btn-open-search-modal" class="header-action-btn">🔍 검색</button>
                 <button id="btn-bookshelf-settings" class="header-action-btn icon-only" title="설정">⚙️</button>
             </div>
         </header>
@@ -249,6 +250,31 @@
                     <button class="padding-btn active" data-pad="24px">보통</button>
                     <button class="padding-btn" data-pad="34px">넓게</button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================
+         MODAL 3: 넷플릭스 스타일 프로필 선택/생성 모달
+         ======================================================== -->
+    <div id="profile-backdrop" class="backdrop"></div>
+    <div id="profile-modal" class="bottom-sheet profile-sheet">
+        <div class="sheet-header">
+            <h3>👤 프로필 선택</h3>
+            <button id="btn-close-profile-modal" class="close-btn">✕</button>
+        </div>
+        <div class="profile-modal-content">
+            <p class="profile-tip">누가 읽고 있나요? 프로필별로 서재와 독서 기록이 완벽히 분리됩니다.</p>
+            
+            <!-- 프로필 목록 그리드 -->
+            <div id="profile-list-container" class="profile-list-grid">
+                <!-- 동적으로 채워짐 -->
+            </div>
+
+            <!-- 새 프로필 추가 박스 -->
+            <div class="add-profile-box">
+                <input type="text" id="input-new-profile-name" placeholder="새 프로필 이름 (예: 친구, 서브)..." maxlength="10" autocomplete="off">
+                <button id="btn-create-profile" class="add-profile-submit-btn">+ 생성</button>
             </div>
         </div>
     </div>
